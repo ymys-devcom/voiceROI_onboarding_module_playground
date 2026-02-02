@@ -1,0 +1,22 @@
+project_id = "hjdgywkjndyprttihbdp"
+
+[functions.enhance-answer]
+verify_jwt = false
+
+[functions.scrape-website]
+verify_jwt = false
+
+[functions.predict-answer]
+verify_jwt = false
+
+[functions.build-industry-kb]
+verify_jwt = false
+
+[functions.prettify-transcript]
+verify_jwt = true
+
+[functions.create-manual-client]
+verify_jwt = true
+
+[functions.generate-ai-quiz]
+verify_jwt = true
