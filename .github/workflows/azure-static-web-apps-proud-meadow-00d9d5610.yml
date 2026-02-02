@@ -1,0 +1,102 @@
+name: Azure Static Web Apps CI/CD
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build_and_deploy_job:
+    runs-on: ubuntu-latest
+    name: Build and Deploy Job
+    steps:
+      - uses: actions/checkout@v3
+        with:
+          submodules: true
+          lfs: false
+
+      - name: Add universal SWA routes config
+        run: |
+          cat > staticwebapp.config.json << 'JSON'
+          {
+            "navigationFallback": {
+              "rewrite": "/index.html",
+              "exclude": ["/assets/*", "/*.css", "/*.js", "/*.ico", "/*.png", "/*.svg", "/*.jpg", "/*.jpeg"]
+            }
+          }
+          JSON
+
+      - name: Update Supabase endpoint in TemplateReview.tsx
+        run: |
+          set -euo pipefail
+          OLD_ID="amqugqzkgrsfcvtnwnzz"
+          NEW_ID="kuiserpmrphxkkdvldcl"
+          FILE="src/pages/TemplateReview.tsx"
+
+          if [ -f "$FILE" ]; then
+            sed -i "s#https://${OLD_ID}.supabase.co/functions/v1/generatePrompt#https://${NEW_ID}.supabase.co/functions/v1/generatePrompt#g" "$FILE"
+            echo "✅ Supabase URL updated in $FILE"
+          else
+            echo "⚠️ File $FILE not found — skipping replacement"
+          fi
+          cat src/pages/TemplateReview.tsx
+
+      - name: Update Supabase credentials with sed
+        run: |
+          set -euo pipefail
+          NEW_ID="${SUPABASE_PROJECT_ID}"
+          NEW_KEY="${SUPABASE_ANON_KEY}"
+          NEW_URL="https://${NEW_ID}.supabase.co"
+
+          FILE_CLIENT="src/integrations/supabase/client.ts"
+          if [ -f "$FILE_CLIENT" ]; then
+            URL_ESC=$(printf '%s' "$NEW_URL" | sed 's/[\/&]/\\&/g')
+            KEY_ESC=$(printf '%s' "$NEW_KEY" | sed 's/[\/&]/\\&/g')
+
+            # варіанти заміни: константи або createClient("url","key")
+            sed -i -E "s|https://[a-z0-9-]+\.supabase\.co|${URL_ESC}|g" "$FILE_CLIENT"
+            sed -i -E "s|(['\"])eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(['\"])|\"${KEY_ESC}\"|g" "$FILE_CLIENT"
+            sed -i -E "s|createClient\((['\"]).*?\1\s*,\s*(['\"]).*?\2\)|createClient(\"${URL_ESC}\", \"${KEY_ESC}\")|g" "$FILE_CLIENT"
+          fi
+
+          if [ -f "supabase/config.toml" ]; then
+            sed -i -E "s|^project_id\s*=\s*\".*\"|project_id = \"${NEW_ID}\"|" supabase/config.toml
+          fi
+
+          for ENVF in .env .env.production; do
+            if [ -f "$ENVF" ]; then
+              URL_ESC=$(printf '%s' "$NEW_URL" | sed 's/[\/&]/\\&/g')
+              KEY_ESC=$(printf '%s' "$NEW_KEY" | sed 's/[\/&]/\\&/g')
+              sed -i -E "s|^(VITE_)?SUPABASE_URL\s*=.*|(VITE_)?SUPABASE_URL=${URL_ESC}|g" "$ENVF" || true
+              sed -i -E "s|^(VITE_)?SUPABASE_ANON_KEY\s*=.*|(VITE_)?SUPABASE_ANON_KEY=${KEY_ESC}|g" "$ENVF" || true
+            fi
+          done
+        env:
+          SUPABASE_PROJECT_ID: ovrkkhjptwtcvugdbvtq
+          SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im92cmtraGpwdHd0Y3Z1Z2RidnRxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTUyNDM5NzEsImV4cCI6MjA3MDgxOTk3MX0.GbHUDwuFSad0Xft64NlhxTNkavWUt0Y021RUj2RyUDY
+
+      - name: Build And Deploy
+        id: builddeploy
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_PROUD_MEADOW_00D9D5610 }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: "upload"
+          app_location: "/"
+          api_location: ""
+          output_location: "dist"
+
+  close_pull_request_job:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    name: Close Pull Request Job
+    steps:
+      - name: Close Pull Request
+        id: closepullrequest
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_PROUD_MEADOW_00D9D5610 }}
+          action: "close"
+
+
+
+
+
